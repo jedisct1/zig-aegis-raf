@@ -32,6 +32,11 @@
     // Once all dependencies are fetched, `zig build` no longer requires
     // internet connectivity.
     .dependencies = .{
+        .translate_c = .{
+            .url = "git+https://github.com/jedisct1/translate-c#9ebde450d900ca6893588c7ea2abe2f935a5daa9",
+            .hash = "translate_c-3.0.0-dev.4-Q_BUWjBrBwDgcusZ10l31JNCK7BwoeU8VE1vX76_AfA7",
+            .lazy = true,
+        },
         // See `zig fetch --save <url>` for a command-line interface for adding dependencies.
         //.example = .{
         //    // When updating this field to a new URL, be sure to delete the corresponding

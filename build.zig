@@ -229,13 +229,28 @@ pub fn build(b: *std.Build) void {
             });
         }
 
-        const aegis_h = b.addTranslateC(.{
-            .root_source_file = .{ .cwd_relative = aegis_h_path },
-            .target = target,
-            .optimize = .Debug,
-        });
-        aegis_h.addIncludePath(.{ .cwd_relative = b.pathJoin(&.{ libaegis_root, "src/include" }) });
-        const aegis_c_mod = aegis_h.createModule();
+        const interop_step = b.step("test-interop", "Cross-check wire format against the libaegis C implementation (needs a sibling libaegis checkout)");
+
+        const aegis_c_mod = if (@hasDecl(std.Build, "addTranslateC")) c: {
+            const aegis_h = b.addTranslateC(.{
+                .root_source_file = .{ .cwd_relative = aegis_h_path },
+                .target = target,
+                .optimize = .Debug,
+            });
+            aegis_h.addIncludePath(.{ .cwd_relative = b.pathJoin(&.{ libaegis_root, "src/include" }) });
+            break :c aegis_h.createModule();
+        } else c: {
+            const dep = b.dependencyStep(interop_step, "translate_c", .{}) orelse break :interop;
+            const translate_c = b.lazyImport(@This(), "translate_c") orelse break :interop;
+            const aegis_h: translate_c.Translator = .init(b, dep, .{
+                .c_source_file = .{ .cwd_relative = aegis_h_path },
+                .target = target,
+                .optimize = .Debug,
+                .default_init = true,
+            });
+            aegis_h.addIncludePath(.{ .cwd_relative = b.pathJoin(&.{ libaegis_root, "src/include" }) });
+            break :c aegis_h.mod;
+        };
 
         const interop_tests = b.addTest(.{
             .root_module = b.createModule(.{
@@ -250,8 +265,6 @@ pub fn build(b: *std.Build) void {
         });
         interop_tests.root_module.linkLibrary(libaegis_lib);
         const run_interop_tests = b.addRunArtifact(interop_tests);
-
-        const interop_step = b.step("test-interop", "Cross-check wire format against the libaegis C implementation (needs a sibling libaegis checkout)");
         interop_step.dependOn(&run_interop_tests.step);
     }
 

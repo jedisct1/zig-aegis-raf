@@ -242,7 +242,7 @@ pub fn build(b: *std.Build) void {
             break :c aegis_h.createModule();
         } else c: {
             const dep = b.dependencyStep(interop_step, "translate_c", .{}) orelse break :interop;
-            const translate_c = b.lazyImport(@This(), "translate_c") orelse break :interop;
+            const translate_c = lazyImportTranslateC() orelse break :interop;
             const aegis_h: translate_c.Translator = .init(b, dep, .{
                 .c_source_file = .{ .cwd_relative = aegis_h_path },
                 .target = target,
@@ -280,4 +280,24 @@ pub fn build(b: *std.Build) void {
     //
     // Lastly, the Zig build system is relatively simple and self-contained,
     // and reading its source code will allow you to master it.
+}
+
+// Same as b.lazyImport(@This(), "translate_c"), except that it also works when
+// this package is used as a dependency.
+// Zig 0.18's lazyImport() returns the wrong build.zig in that case:
+// https://codeberg.org/ziglang/zig/issues/37985
+fn lazyImportTranslateC() ?type {
+    const runner = @import("root");
+    const deps = runner.dependencies;
+    const own_deps = if (runner.root == @This()) deps.root_deps else for (@typeInfo(deps.packages).@"struct".decl_names) |name| {
+        const pkg = @field(deps.packages, name);
+        if (@hasDecl(pkg, "build_zig") and pkg.build_zig == @This()) break pkg.deps;
+    } else unreachable;
+    for (own_deps) |dep| {
+        if (std.mem.eql(u8, dep[0], "translate_c")) {
+            const pkg = @field(deps.packages, dep[1]);
+            return if (@hasDecl(pkg, "build_zig")) pkg.build_zig else null;
+        }
+    }
+    unreachable;
 }
